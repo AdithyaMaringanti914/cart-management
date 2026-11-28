@@ -1,0 +1,241 @@
+# ==============================================================================
+# FRESHCART LOGISTICS — PRODUCTION DOCKER COMPOSE ORCHESTRATION
+# ==============================================================================
+# Start complete ecosystem: docker compose up -d --build
+# Stop complete ecosystem:  docker compose down
+# View live container logs: docker compose logs -f
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Netflix Eureka Discovery Server
+  # ----------------------------------------------------------------------------
+  discovery-server:
+    build:
+      context: ./discovery-server
+      dockerfile: Dockerfile
+    image: freshcart/discovery-server:latest
+    container_name: discovery-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    environment:
+      - SERVER_PORT=8761
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_INSTANCE_HOSTNAME=discovery-server
+      - EUREKA_CLIENT_REGISTER_WITH_EUREKA=false
+      - EUREKA_CLIENT_FETCH_REGISTRY=false
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8761/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  # ----------------------------------------------------------------------------
+  # 2. Spring Cloud API Gateway (Edge Reverse Proxy & Security Filter)
+  # ----------------------------------------------------------------------------
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    image: freshcart/api-gateway:latest
+    container_name: api-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_SERVER_URL=http://discovery-server:8761/eureka/
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=true
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      - JWT_EXPIRATION_MS=${JWT_EXPIRATION_MS:-86400000}
+      - JWT_ISSUER=${JWT_ISSUER:-FreshCart-Auth}
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------------------
+  # 3. User Service (Authentication, Profiles, RBAC)
+  # ----------------------------------------------------------------------------
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    image: freshcart/user-service:latest
+    container_name: user-service
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8081
+      - SPRING_PROFILES_ACTIVE=docker
+      - DB_HOST=freshcart-postgres
+      - DB_PORT=5432
+      - DB_USERNAME=${DB_USERNAME:-freshcart}
+      - DB_PASSWORD=${DB_PASSWORD:-freshcart_dev_12345}
+      - USER_DB_NAME=${USER_DB_NAME:-freshcart_user_db}
+      - EUREKA_SERVER_URL=http://discovery-server:8761/eureka/
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=true
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------------------
+  # 4. Product Service (Grocery Catalog, Search, Categories)
+  # ----------------------------------------------------------------------------
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    image: freshcart/product-service:latest
+    container_name: product-service
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8082
+      - SPRING_PROFILES_ACTIVE=docker
+      - DB_HOST=freshcart-postgres
+      - DB_PORT=5432
+      - DB_USERNAME=${DB_USERNAME:-freshcart}
+      - DB_PASSWORD=${DB_PASSWORD:-freshcart_dev_12345}
+      - PRODUCT_DB_NAME=${PRODUCT_DB_NAME:-freshcart_product_db}
+      - EUREKA_SERVER_URL=http://discovery-server:8761/eureka/
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=true
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------------------
+  # 5. Inventory Service (Stock Management, Pessimistic Locking, SAGA Reservations)
+  # ----------------------------------------------------------------------------
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    image: freshcart/inventory-service:latest
+    container_name: inventory-service
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8083
+      - SPRING_PROFILES_ACTIVE=docker
+      - DB_HOST=freshcart-postgres
+      - DB_PORT=5432
+      - DB_USERNAME=${DB_USERNAME:-freshcart}
+      - DB_PASSWORD=${DB_PASSWORD:-freshcart_dev_12345}
+      - INVENTORY_DB_NAME=${INVENTORY_DB_NAME:-freshcart_inventory_db}
+      - EUREKA_SERVER_URL=http://discovery-server:8761/eureka/
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=true
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8083/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------------------
+  # 6. Order Service (Cart CRUD, SAGA Checkout, Cancellation Compensation)
+  # ----------------------------------------------------------------------------
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    image: freshcart/order-service:latest
+    container_name: order-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+    environment:
+      - SERVER_PORT=8084
+      - SPRING_PROFILES_ACTIVE=docker
+      - DB_HOST=freshcart-postgres
+      - DB_PORT=5432
+      - DB_USERNAME=${DB_USERNAME:-freshcart}
+      - DB_PASSWORD=${DB_PASSWORD:-freshcart_dev_12345}
+      - ORDER_DB_NAME=${ORDER_DB_NAME:-freshcart_order_db}
+      - EUREKA_SERVER_URL=http://discovery-server:8761/eureka/
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=true
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8084/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------------------
+  # 7. React 19 Frontend (Served via Nginx Alpine on Port 5173)
+  # ----------------------------------------------------------------------------
+  freshcart-frontend:
+    build:
+      context: ./freshcart-frontend
+      dockerfile: Dockerfile
+    image: freshcart/frontend:latest
+    container_name: freshcart-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - freshcart-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+# ==============================================================================
+# NETWORKS & STORAGE
+# ==============================================================================
+networks:
+  freshcart-network:
+    name: freshcart-network
+    external: true
