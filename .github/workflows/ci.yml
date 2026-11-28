@@ -75,7 +75,6 @@ jobs:
           PRODUCT_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
           INVENTORY_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
           ORDER_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
-          EUREKA_CLIENT_ENABLED: false
           EUREKA_CLIENT_REGISTER_WITH_EUREKA: false
           EUREKA_CLIENT_FETCH_REGISTRY: false
         run: ./mvnw clean test package -B
