@@ -1,0 +1,127 @@
+name: FreshCart CI — Backend & Frontend Quality Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend Test (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Isolated temporary PostgreSQL test database service
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: freshcart_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - discovery-server
+          - api-gateway
+          - user-service
+          - product-service
+          - inventory-service
+          - order-service
+
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v4
+
+      - name: Set up Eclipse Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Grant executable permissions to Maven Wrapper
+        run: chmod +x ./${{ matrix.service }}/mvnw
+
+      - name: Run Maven Tests and Package (${{ matrix.service }})
+        working-directory: ${{ matrix.service }}
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USERNAME: test_user
+          DB_PASSWORD: test_password
+          USER_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
+          PRODUCT_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
+          INVENTORY_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
+          ORDER_DB_URL: jdbc:postgresql://localhost:5432/freshcart_test_db
+          EUREKA_CLIENT_ENABLED: false
+          EUREKA_CLIENT_REGISTER_WITH_EUREKA: false
+          EUREKA_CLIENT_FETCH_REGISTRY: false
+        run: ./mvnw clean test package -B
+
+  frontend-validation:
+    name: Frontend Quality & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'freshcart-frontend/package-lock.json'
+
+      - name: Install dependencies (clean install)
+        working-directory: freshcart-frontend
+        run: npm ci
+
+      - name: Run TypeScript type check
+        working-directory: freshcart-frontend
+        run: npx tsc -b
+
+      - name: Run Oxlint linter
+        working-directory: freshcart-frontend
+        run: npm run lint
+
+      - name: Run Vite production build
+        working-directory: freshcart-frontend
+        run: npm run build
+
+  ci-status:
+    name: CI Status Gate
+    needs: [backend-tests, frontend-validation]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Evaluate Status Gate
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "CI pipeline failed: One or more backend or frontend checks were unsuccessful."
+            exit 1
+          fi
+          echo "CI pipeline passed: All 6 backend services and frontend validated successfully."

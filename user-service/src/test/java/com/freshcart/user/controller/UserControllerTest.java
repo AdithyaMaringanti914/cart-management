@@ -10,7 +10,6 @@ import com.freshcart.user.entity.Role;
 import com.freshcart.user.entity.User;
 import com.freshcart.user.exception.GlobalExceptionHandler;
 import com.freshcart.user.exception.UnauthorizedAccessException;
-import com.freshcart.user.exception.UserNotFoundException;
 import com.freshcart.user.security.UserPrincipal;
 import com.freshcart.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;

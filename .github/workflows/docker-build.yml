@@ -1,0 +1,97 @@
+name: FreshCart Docker — Container Build Validation
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose-validate:
+    name: Validate Docker Compose Configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml configuration
+        run: |
+          docker network create freshcart-network || true
+          docker compose config --quiet
+          echo "docker-compose.yml syntax and service definitions are valid."
+
+  docker-image-build:
+    name: Build Image (${{ matrix.service.name }})
+    needs: compose-validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: discovery-server
+            context: ./discovery-server
+            dockerfile: ./discovery-server/Dockerfile
+          - name: api-gateway
+            context: ./api-gateway
+            dockerfile: ./api-gateway/Dockerfile
+          - name: user-service
+            context: ./user-service
+            dockerfile: ./user-service/Dockerfile
+          - name: product-service
+            context: ./product-service
+            dockerfile: ./product-service/Dockerfile
+          - name: inventory-service
+            context: ./inventory-service
+            dockerfile: ./inventory-service/Dockerfile
+          - name: order-service
+            context: ./order-service
+            dockerfile: ./order-service/Dockerfile
+          - name: freshcart-frontend
+            context: ./freshcart-frontend
+            dockerfile: ./freshcart-frontend/Dockerfile
+
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Image (${{ matrix.service.name }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          push: false
+          tags: freshcart/${{ matrix.service.name }}:ci-test
+          cache-from: type=gha,scope=${{ matrix.service.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}
+
+  docker-status:
+    name: Docker Status Gate
+    needs: [compose-validate, docker-image-build]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Evaluate Docker Status Gate
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "Docker build validation failed: One or more container images failed to build."
+            exit 1
+          fi
+          echo "Docker build validation passed: All 7 container images and compose configuration validated successfully."

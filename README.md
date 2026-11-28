@@ -6,6 +6,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue.svg)](https://www.postgresql.org/)
 [![React](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
 [![Docker](https://img.shields.io/badge/Docker%20Compose-Orchestrated-2496ed.svg)](https://www.docker.com/)
+[![GitHub Actions CI](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-blueviolet.svg)](.github/workflows/ci.yml)
 
 FreshCart Logistics is a production-grade, distributed grocery e-commerce and fulfillment microservices platform. It features reactive API routing, Netflix Eureka service discovery, distributed Saga checkout orchestration with compensating rollbacks, pessimistic concurrency control for stock reservations, role-based JWT authentication, persistent shopping carts, and a modern Amazon-inspired React 19 frontend served via high-performance Nginx.
 
@@ -290,7 +291,23 @@ powershell -ExecutionPolicy Bypass -File .\run_e2e_audit.ps1
 
 ---
 
-## 10. Operational Runbook & Troubleshooting
+## 10. Continuous Integration & Automation (GitHub Actions)
+
+FreshCart Logistics includes production-grade GitHub Actions CI pipelines located in `.github/workflows/`:
+
+- **Main CI Pipeline (`.github/workflows/ci.yml`)**:
+  - **Backend Parallel Matrix**: Runs automated test suites across all 6 microservices (`discovery-server`, `api-gateway`, `user-service`, `product-service`, `inventory-service`, `order-service`) in parallel on Eclipse Temurin JDK 21 with Maven caching and an isolated ephemeral PostgreSQL 17 test service container (`freshcart_test_db`).
+  - **Frontend Quality Gate**: Executes on Node.js 22 with npm caching; performs TypeScript strict type-checking (`tsc -b`), linting (`oxlint`), and production build generation (`vite build`).
+  - **CI Status Gate**: Unified aggregator status check required for GitHub branch protection.
+- **Docker Validation Pipeline (`.github/workflows/docker-build.yml`)**:
+  - **Compose Validation**: Verifies `docker-compose.yml` syntax and variable resolution.
+  - **Buildx Matrix**: Validates multi-stage builds for all 7 application container images with GitHub Actions layer caching.
+
+For complete architectural details, local test reproduction scripts, and branch protection setup, refer to the [CI/CD Guide](docs/ci-cd-guide.md).
+
+---
+
+## 11. Operational Runbook & Troubleshooting
 
 ### Port Conflicts on Windows Host
 If a container fails to bind to a host port (e.g., `8080` or `5173`):
@@ -312,7 +329,7 @@ docker stats --no-stream
 
 ---
 
-## 11. Technology Stack Summary
+## 12. Technology Stack Summary
 
 - **Backend**: Java 21, Spring Boot 4.0.10, Spring Cloud 2025.1.5 (Gateway, Eureka Client, OpenFeign)
 - **Security**: Centralized JJWT HMAC-SHA256, BCrypt, Gateway Webflux Filters

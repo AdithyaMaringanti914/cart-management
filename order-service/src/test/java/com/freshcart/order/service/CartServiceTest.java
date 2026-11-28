@@ -4,7 +4,6 @@ import com.freshcart.order.client.ProductServiceClient;
 import com.freshcart.order.client.dto.ProductClientResponse;
 import com.freshcart.order.dto.request.AddToCartRequest;
 import com.freshcart.order.dto.response.CartResponse;
-import com.freshcart.order.exception.CartNotFoundException;
 import com.freshcart.order.exception.ProductNotActiveException;
 import com.freshcart.order.exception.ProductNotFoundException;
 import com.freshcart.order.model.CartItem;
@@ -25,7 +24,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Optional;
 
